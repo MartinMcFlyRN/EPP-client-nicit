@@ -60,7 +60,7 @@ $op = can('operator') && $ours;
   <div class="card">
     <h2><?= th('dv.nameservers') ?></h2>
     <?= $form('ns') ?>
-      <textarea name="ns" id="ns_cur"><?= h(ns_to_lines($d['ns'])) ?></textarea>
+      <textarea name="ns" id="ns_cur"><?= h(old_form('ns', $name) ? old('ns') : ns_to_lines($d['ns'])) ?></textarea>
       <p class="row"><?= fill_button('ns_cur', $def['ns'], t('def.use_ns')) ?>
         <?= fill_button('ns_cur', ns_to_lines($d['ns']), t('dv.restore_current')) ?></p>
       <p class="help"><?= t('dv.ns_help_html') ?></p>
@@ -69,8 +69,8 @@ $op = can('operator') && $ours;
   <div class="card">
     <h2><?= th('dv.contacts') ?></h2>
     <?= $form('contacts') ?>
-      <label>Admin</label><input type="text" name="admin" id="adm_cur" value="<?= h($admins) ?>" data-contact-search="any" placeholder="<?= th('con.search_short_ph') ?>">
-      <label><?= th('dv.techs') ?></label><textarea name="techs" id="tech_cur" style="min-height:60px"><?= h($techs) ?></textarea>
+      <label>Admin</label><input type="text" name="admin" id="adm_cur" value="<?= h(old_form('contacts', $name) ? old('admin') : $admins) ?>" data-contact-search="any" placeholder="<?= th('con.search_short_ph') ?>">
+      <label><?= th('dv.techs') ?></label><textarea name="techs" id="tech_cur" style="min-height:60px"><?= h(old_form('contacts', $name) ? old('techs') : $techs) ?></textarea>
       <input type="text" data-contact-search="any" data-append="tech_cur" placeholder="<?= th('con.search_add_tech') ?>" style="margin-top:4px">
         <p class="row">
           <?= fill_button('adm_cur', $def['admin'], t('def.use_admin')) ?>
@@ -91,17 +91,17 @@ $op = can('operator') && $ours;
   <div class="card">
     <h2>AuthInfo</h2>
     <?= $form('authinfo') ?>
-      <div class="row"><input type="text" id="ai1" name="authinfo" placeholder="<?= th('common.empty_generated') ?>"><button class="sec shrink" data-gen="ai1"><?= th('common.generate') ?></button></div>
+      <div class="row"><input type="text" id="ai1" name="authinfo" value="<?= h(old_form('authinfo', $name) ? old('authinfo') : '') ?>" placeholder="<?= th('common.empty_generated') ?>"><button class="sec shrink" data-gen="ai1"><?= th('common.generate') ?></button></div>
       <p class="help"><?= th('dv.authinfo_help') ?></p>
       <button><?= th('dv.change_authinfo') ?></button></form>
   </div>
   <div class="card">
     <h2><?= th('dv.change_registrant') ?></h2>
     <?= $form('registrant') ?>
-      <label><?= th('dv.new_registrant') ?></label><input type="text" name="registrant" required data-contact-search="registrant" placeholder="<?= th('con.search_ph') ?>">
-      <label><?= th('dv.new_admin') ?></label><input type="text" name="admin" data-contact-search="any" placeholder="<?= th('dv.new_admin_ph') ?>">
+      <label><?= th('dv.new_registrant') ?></label><input type="text" name="registrant" value="<?= h(old_form('registrant', $name) ? old('registrant') : '') ?>" required data-contact-search="registrant" placeholder="<?= th('con.search_ph') ?>">
+      <label><?= th('dv.new_admin') ?></label><input type="text" name="admin" value="<?= h(old_form('registrant', $name) ? old('admin') : '') ?>" data-contact-search="any" placeholder="<?= th('dv.new_admin_ph') ?>">
       <label><?= th('dv.new_authinfo') ?></label>
-      <div class="row"><input type="text" id="ai2" name="authinfo" placeholder="<?= th('common.empty_generated') ?>"><button class="sec shrink" data-gen="ai2"><?= th('common.generate') ?></button></div>
+      <div class="row"><input type="text" id="ai2" name="authinfo" value="<?= h(old_form('registrant', $name) ? old('authinfo') : '') ?>" placeholder="<?= th('common.empty_generated') ?>"><button class="sec shrink" data-gen="ai2"><?= th('common.generate') ?></button></div>
       <p class="help"><?= th('dv.registrant_help') ?></p>
       <button><?= th('dv.change_registrant') ?></button></form>
   </div>
@@ -109,7 +109,7 @@ $op = can('operator') && $ours;
   <div class="card">
     <h2><?= th('dv.dnssec') ?></h2>
     <?= $form('dnssec') ?>
-      <textarea name="ds"><?= h(ds_to_lines($d['ds'])) ?></textarea>
+      <textarea name="ds"><?= h(old_form('dnssec', $name) ? old('ds') : ds_to_lines($d['ds'])) ?></textarea>
       <p class="help"><?= t('dv.ds_help_html') ?></p>
       <button><?= th('dv.update_ds') ?></button></form>
   </div>

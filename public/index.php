@@ -48,6 +48,10 @@ if (!empty($_SESSION['uid'])) {
     $_SESSION['seen_at'] = $now;
 }
 
+// input del modulo inviato con errore nella richiesta precedente: vale solo per questa richiesta
+$GLOBALS['__old_input'] = $_SESSION['old_input'] ?? [];
+unset($_SESSION['old_input']);
+
 $routes = require APP_ROOT . '/src/routes.php';
 $r = (string)($_GET['r'] ?? 'dashboard');
 
@@ -95,5 +99,12 @@ try {
     ]);
 } catch (\InvalidArgumentException $e) {
     flash('err', $e->getMessage());
+    // conserva quanto scritto (senza password e token) per ripresentarlo nel modulo
+    $keep = array_diff_key($_POST, array_flip(['_csrf', 'password', 'new_pw', 'new_pw2', 'code']));
+    $keep['_form'] = (string)($_POST['action'] ?? $_POST['section'] ?? '');
+    $_SESSION['old_input'] = $keep;
+    if ($r === 'domains/update' && !empty($_POST['name'])) {
+        redirect('domains/info', ['name' => normalize_domain((string)$_POST['name'])]); // torna sempre alla scheda del dominio
+    }
     header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? url('dashboard')));
 }

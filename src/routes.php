@@ -24,7 +24,8 @@ $contactInfo = function (string $id): array {
 };
 
 /** Raccoglie i campi contatto dal POST. */
-$contactFromPost = function (): array {
+/** Campi del contatto dal POST, senza validazione (usati anche per ridisegnare il modulo dopo un errore). */
+$contactFields = function (): array {
     $c = [
         'id' => strtoupper(in('id')),
         'name' => in('name'),
@@ -47,6 +48,12 @@ $contactFromPost = function (): array {
             'regCode' => strtoupper(in('regCode')),
         ];
     }
+    return $c;
+};
+
+/** Campi del contatto dal POST, validati. */
+$contactFromPost = function () use ($contactFields): array {
+    $c = $contactFields();
     foreach (['id' => t('con.id'), 'name' => t('con.name'), 'city' => t('con.city'), 'cc' => t('con.country'), 'email' => 'Email'] as $k => $l) {
         if ($c[$k] === '') {
             throw new InvalidArgumentException(t('err.required', ['field' => $l]));
@@ -490,6 +497,7 @@ return [
             if (in('admin_is_registrant') === '1') {
                 $_POST['admin'] = in('registrant'); // es. registrante persona fisica
             }
+            try {
             $name = normalize_domain(in('name'));
             $ns = parse_ns_lines(in('ns'));
             $techs = split_list(strtoupper(in('techs')));
@@ -508,6 +516,11 @@ return [
             $r = epp()->exec('domain:create', $name, fn() => $c->domainCreate(
                 $name, $ns, strtoupper(in('registrant')), strtoupper(in('admin')), $techs, $auth, $ds
             ));
+            } catch (\InvalidArgumentException | \NicEpp\Epp\EppException $e) {
+                flash_exception($e);
+                render('domain_create', ['f' => $_POST, 'res' => $e instanceof \NicEpp\Epp\EppException ? $e->response : null]);
+                return;
+            }
             if (flash_response($r, t('ok.domain_created', ['name' => $name]))) {
                 $cd = $r->createData();
                 repo()->saveDomain(['name' => $name, 'registrant' => strtoupper(in('registrant')),
@@ -668,15 +681,24 @@ return [
             $trade = $op === 'request' && in('trade') === '1';
             $newReg = $trade ? strtoupper(in('new_registrant')) : null;
             $newAuth = $trade ? (in('new_authinfo') ?: gen_authinfo()) : null;
-            if ($op === 'request' && $auth === '') {
-                throw new InvalidArgumentException(t('err.transfer_authinfo'));
-            }
-            if ($trade && !$newReg) {
-                throw new InvalidArgumentException(t('err.trade_registrant'));
+            $invalid = match (true) {
+                $op === 'request' && $auth === '' => t('err.transfer_authinfo'),
+                $trade && !$newReg => t('err.trade_registrant'),
+                default => null,
+            };
+            if ($invalid) {
+                flash('err', $invalid);
+                render('domain_transfer', ['f' => $_POST, 'res' => null, 'data' => null]);
+                return;
             }
             $c = epp()->commands();
-            $res = epp()->exec("domain:transfer:$op", $name, fn() => $c->domainTransfer($op, $name, $auth, $newReg, $newAuth));
-            if (flash_response($res, t('ok.transfer', ['op' => $op, 'name' => $name]))) {
+            try {
+                $res = epp()->exec("domain:transfer:$op", $name, fn() => $c->domainTransfer($op, $name, $auth, $newReg, $newAuth));
+            } catch (\NicEpp\Epp\EppException $e) {
+                flash_exception($e);
+                $res = $e->response;
+            }
+            if ($res && flash_response($res, t('ok.transfer', ['op' => $op, 'name' => $name]))) {
                 $data = $res->transferData();
                 if ($newAuth) {
                     flash('ok', t('ok.new_authinfo_trade', ['auth' => $newAuth]));
@@ -722,12 +744,17 @@ return [
         render('contact_view', ['id' => $id, 'res' => $r, 'c' => $i, 'domains' => repo()->domainsByContact($id)]);
     },
 
-    'contacts/create' => function () use ($contactFromPost) {
+    'contacts/create' => function () use ($contactFromPost, $contactFields) {
         require_role('operator');
         if (is_post()) {
             // ID = prefisso da Configurazione + parte scelta; se la parte è vuota viene generata e verificata libera
             $prefix = contact_prefix();
             $suffix = strtoupper(in('id_suffix'));
+            // in caso di errore il modulo viene ridisegnato con i dati inseriti (e la parte dell'ID scelta dall'utente)
+            $redraw = function (?\NicEpp\Epp\Response $r = null) use ($contactFields, $prefix, $suffix): void {
+                render('contact_form', ['mode' => 'create', 'c' => ['id' => $prefix . $suffix] + $contactFields(), 'res' => $r]);
+            };
+            try {
             if ($suffix !== '') {
                 if (!preg_match('/^[A-Z0-9-]+$/', $suffix)) {
                     throw new InvalidArgumentException(t('err.id_chars'));
@@ -748,23 +775,34 @@ return [
             $c['authInfo'] = gen_authinfo();
             $cmd = epp()->commands();
             $r = epp()->exec('contact:create', $c['id'], fn() => $cmd->contactCreate($c));
+            } catch (\InvalidArgumentException | \NicEpp\Epp\EppException $e) {
+                flash_exception($e);
+                $redraw($e instanceof \NicEpp\Epp\EppException ? $e->response : null);
+                return;
+            }
             if (flash_response($r, t('ok.contact_created', ['id' => $c['id']]))) {
                 repo()->saveContact($c);
                 redirect('contacts/info', ['id' => $c['id']]);
             }
-            render('contact_form', ['mode' => 'create', 'c' => $c, 'res' => $r]);
+            $redraw($r);
             return;
         }
         render('contact_form', ['mode' => 'create', 'c' => ['cc' => 'IT', 'consent' => false,
             'registrant' => in('registrant') ? ['nationality' => 'IT', 'entityType' => 1, 'regCode' => ''] : null], 'res' => null]);
     },
 
-    'contacts/edit' => function () use ($contactFromPost, $contactInfo) {
+    'contacts/edit' => function () use ($contactFromPost, $contactFields, $contactInfo) {
         require_role('operator');
         if (is_post()) {
-            $c = $contactFromPost();
-            $cmd = epp()->commands();
-            $r = epp()->exec('contact:update', $c['id'], fn() => $cmd->contactUpdate($c));
+            try {
+                $c = $contactFromPost();
+                $cmd = epp()->commands();
+                $r = epp()->exec('contact:update', $c['id'], fn() => $cmd->contactUpdate($c));
+            } catch (\InvalidArgumentException | \NicEpp\Epp\EppException $e) {
+                flash_exception($e);
+                render('contact_form', ['mode' => 'edit', 'c' => $contactFields(), 'res' => $e instanceof \NicEpp\Epp\EppException ? $e->response : null]);
+                return;
+            }
             if (flash_response($r, t('ok.contact_updated', ['id' => $c['id']]))) {
                 redirect('contacts/info', ['id' => $c['id']]);
             }

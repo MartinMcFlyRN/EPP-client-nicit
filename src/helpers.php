@@ -523,3 +523,25 @@ function set_lang_cookie(string $lang): void
         $_COOKIE['nicepp_lang'] = $lang;
     }
 }
+
+/** Messaggio di errore per eccezioni di validazione o EPP (con il dettaglio del Registro se c'è la risposta). */
+function flash_exception(\Throwable $e): void
+{
+    flash('err', $e->getMessage()); // per EppException::fromResponse il messaggio include già il dettaglio del Registro
+}
+
+/**
+ * Valori inseriti nell'ultimo modulo inviato con errore (moduli che dopo l'errore tornano alla pagina precedente).
+ * Il dato vale per una sola visualizzazione.
+ */
+function old(string $key, string $default = ''): string
+{
+    $v = $GLOBALS['__old_input'][$key] ?? null;
+    return is_string($v) ? $v : $default;
+}
+
+/** Il modulo $form (es. "ns") del dominio/oggetto $name è quello inviato con errore nella richiesta precedente? */
+function old_form(string $form, ?string $name = null): bool
+{
+    return old('_form') === $form && ($name === null || old('name') === $name);
+}
